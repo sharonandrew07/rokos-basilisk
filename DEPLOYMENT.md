@@ -51,6 +51,13 @@ For an event code such as `ABC234` on `https://roko-example.onrender.com`:
 
 The presenter creates the event code inside `/presenter`; it is not a secret admin credential. The presenter passphrase is required to create/resume and control that event. Audience visitors only receive anonymous session cookies for duplicate-vote limits.
 
+## Public origin and presenter session recovery (new)
+
+The console now has two production safeguards:
+
+1. **Public event origin** — in **Connect devices**, paste the permanent HTTPS address of this deployment (for example `https://roko-basilisk.onrender.com`) and press **Save origin**. It is stored server-side for that event and immediately drives the audience QR, projector link and audience link. Use **Use this host** to clear the override and fall back to automatic detection (`PUBLIC_BASE_URL`, `RENDER_EXTERNAL_URL`, Vercel production URL, or trusted forwarded HTTPS headers). Only `https://` origins are accepted; the AI-builder preview, localhost and private-network hosts are never used for a production QR.
+2. **Session recovery** — presenter tokens are stored both as an HttpOnly cookie and as a tablet-local bearer token with a 7-day sliding expiry, so a refresh no longer ends the console and a proxy that rewrites cookies cannot break it. If a token is genuinely revoked or expired, the console opens a **Reconnect** dialog with the event code pre-filled; re-entering the passphrase restores control and automatically retries the pending action. Slides, polls and votes are never cleared by re-authentication.
+
 ## Post-deploy acceptance
 
 1. Open `/api/health` and confirm `{"ok":true,"database":"connected"}`.

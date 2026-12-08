@@ -44,11 +44,36 @@ export async function limit(req: NextRequest, scope: string, max: number, ms: nu
 }
 export async function makePassword(value: string) { const salt = randomBytes(16).toString('hex'); return salt + ':' + ((await derive(value, salt, 64)) as Buffer).toString('hex'); }
 export async function checkPassword(value: string, stored: string) { const [salt, key] = stored.split(':'); const candidate = await derive(value, salt, 64) as Buffer; return timingSafeEqual(candidate, Buffer.from(key, 'hex')); }
-export async function session(req: NextRequest) {
-  const t = req.cookies.get('px_presenter')?.value; if (!t || !/^[a-f0-9]{64}$/.test(t)) return null;
-  const [s] = await db.select({ room: presenterSessions.room }).from(presenterSessions).where(and(eq(presenterSessions.tokenHash, hash(t)), gt(presenterSessions.expiresAt, new Date()))); return s?.room || null;
+export function presenterToken(req: NextRequest): string | null {
+  const bearer = req.headers.get('authorization');
+  const fromHeader = bearer?.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
+  const candidate = fromHeader || req.cookies.get('px_presenter')?.value || '';
+  return /^[a-f0-9]{64}$/.test(candidate) ? candidate : null;
 }
-export async function authorize(req: NextRequest, room: string) { if (await session(req) !== room) throw new ApiError(401, 'Presenter access has expired. Sign in to this event again.'); }
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+export async function session(req: NextRequest) {
+  const t = presenterToken(req);
+  if (!t) return null;
+  const [s] = await db.select({ room: presenterSessions.room, expiresAt: presenterSessions.expiresAt })
+    .from(presenterSessions).where(eq(presenterSessions.tokenHash, hash(t)));
+  if (!s) return null;
+  if (s.expiresAt.getTime() <= Date.now()) {
+    await db.delete(presenterSessions).where(eq(presenterSessions.tokenHash, hash(t)));
+    return null;
+  }
+  // Sliding expiry: an actively used console never expires mid-presentation.
+  const extended = new Date(Date.now() + SESSION_MS);
+  if (s.expiresAt.getTime() - Date.now() < SESSION_MS - 60_000) {
+    await db.update(presenterSessions).set({ expiresAt: extended }).where(eq(presenterSessions.tokenHash, hash(t)));
+  }
+  return s.room;
+}
+export const sessionLifetimeMs = SESSION_MS;
+export async function authorize(req: NextRequest, room: string) {
+  if (await session(req) !== room) {
+    throw new ApiError(401, 'Your presenter session ended. Re-enter this event passphrase to reconnect. Slides, polls and votes are safe.');
+  }
+}
 const roomOrigins = new Map<string, string>();
 function requestOrigin(req?: NextRequest): string | null {
   if (!req) return null;
@@ -56,11 +81,22 @@ function requestOrigin(req?: NextRequest): string | null {
   if (!host) return null;
   return `${publicProtocol(req, host)}://${host}`;
 }
-export function audienceUrl(room: string, req?: NextRequest) {
+export function normalizePublicOrigin(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) throw new ApiError(400, 'Enter your public HTTPS site address, for example https://roko.example.com');
+  let url: URL;
+  try { url = new URL(value.trim()); } catch { throw new ApiError(400, 'That is not a valid web address. Include https:// and the full domain.'); }
+  if (url.protocol !== 'https:') throw new ApiError(400, 'The public address must start with https:// so phones can trust the QR link.');
+  if (url.username || url.password) throw new ApiError(400, 'Do not include a username or password in the public address.');
+  if (url.search || url.hash) throw new ApiError(400, 'Enter only the site address, with no query string or fragment.');
+  const path = url.pathname.replace(/\/+$/, '');
+  return url.origin + path;
+}
+export function audienceUrl(room: string, req?: NextRequest, stored?: string | null) {
   const vercelProduction = process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : '';
   const candidates = [
+    stored || '',
     process.env.PUBLIC_BASE_URL || '',
     process.env.RENDER_EXTERNAL_URL || '',
     vercelProduction,
@@ -82,12 +118,12 @@ export function audienceUrl(room: string, req?: NextRequest) {
 }
 export async function snapshot(code: string, req?: NextRequest): Promise<RoomState> {
   return db.transaction(async tx => {
-    const [r] = await tx.select({ code: events.code, slide: events.slide, phase: events.phase, activePoll: events.activePoll, resultsVisible: events.resultsVisible, fallback: events.fallback, language: events.language, audioEnabled: events.audioEnabled, audioVolume: events.audioVolume, resumePhase: events.resumePhase, fullscreenRequest: events.fullscreenRequest, revision: events.revision }).from(events).where(eq(events.code, code));
+    const [r] = await tx.select({ code: events.code, slide: events.slide, phase: events.phase, activePoll: events.activePoll, resultsVisible: events.resultsVisible, fallback: events.fallback, language: events.language, audioEnabled: events.audioEnabled, audioVolume: events.audioVolume, resumePhase: events.resumePhase, publicBaseUrl: events.publicBaseUrl, fullscreenRequest: events.fullscreenRequest, revision: events.revision }).from(events).where(eq(events.code, code));
     if (!r) throw new ApiError(404, 'Event not found. Check the code with your presenter.');
     if (req) { const origin = requestOrigin(req); if (origin) roomOrigins.set(code, origin); }
     const runs = await tx.select().from(pollRuns).where(eq(pollRuns.room, code));
     const rows = await tx.select({ poll: votes.poll, choice: votes.choice, n: count() }).from(votes).where(eq(votes.room, code)).groupBy(votes.poll, votes.choice);
-    return { ...r, phase: r.phase as Phase, language: r.language as Language, resumePhase: (r.resumePhase as Phase | null) ?? null, audienceUrl: audienceUrl(code, req), polls: polls.map(p => {
+    return { ...r, phase: r.phase as Phase, language: r.language as Language, resumePhase: (r.resumePhase as Phase | null) ?? null, audienceUrl: audienceUrl(code, req, r.publicBaseUrl), polls: polls.map(p => {
       const run = runs.find(x => x.poll === p.id); const counts = p.options.map((_, i) => Number(rows.find(x => x.poll === p.id && x.choice === i)?.n || 0));
       return { id: p.id, generation: run?.generation || 0, counts, total: counts.reduce((a, b) => a + b, 0), openedAt: run?.openedAt?.toISOString() || null, closedAt: run?.closedAt?.toISOString() || null };
     }) };

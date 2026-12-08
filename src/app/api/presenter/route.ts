@@ -3,16 +3,22 @@ import { randomInt } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { events, presenterSessions, pollRuns } from '@/db/schema';
-import { ApiError, body, checkPassword, codeOf, cookieOptions, fail, hash, json, limit, makePassword, session, token } from '@/lib/server';
+import { ApiError, body, checkPassword, codeOf, cookieOptions, fail, hash, json, limit, makePassword, presenterToken, session, sessionLifetimeMs, token } from '@/lib/server';
 import { notes } from '@/lib/notes';
 export const dynamic = 'force-dynamic';
+
 export async function GET(req: NextRequest) {
-  try { const room = await session(req); return json(room ? { room, notes } : { room: null }); } catch (e) { return fail(e); }
+  try { const room = await session(req); return json(room ? { room, notes, authenticated: true } : { room: null, authenticated: false }); } catch (e) { return fail(e); }
 }
+
 export async function POST(req: NextRequest) {
   try {
     const data = await body(req);
-    if (data.action === 'logout') { const t = req.cookies.get('px_presenter')?.value; if (t) await db.delete(presenterSessions).where(eq(presenterSessions.tokenHash, hash(t))); const res = json({ ok: true }); res.cookies.delete('px_presenter'); return res; }
+    if (data.action === 'logout') {
+      const t = presenterToken(req);
+      if (t) await db.delete(presenterSessions).where(eq(presenterSessions.tokenHash, hash(t)));
+      const res = json({ ok: true }); res.cookies.delete('px_presenter'); return res;
+    }
     const password = data.password;
     if (typeof password !== 'string' || password.length > 160 || password.length < 10) throw new ApiError(400, 'Use a passphrase between 10 and 160 characters.');
     let code: string;
@@ -26,8 +32,14 @@ export async function POST(req: NextRequest) {
       const [r] = await db.select({ passwordHash: events.passwordHash }).from(events).where(eq(events.code, code));
       if (!r || !await checkPassword(password, r.passwordHash)) throw new ApiError(401, 'The event code or passphrase is incorrect.');
     } else throw new ApiError(400, 'Unknown presenter action.');
-    const key = token(); const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+    const key = token();
+    const expiresAt = new Date(Date.now() + sessionLifetimeMs);
     await db.insert(presenterSessions).values({ room: code, tokenHash: hash(key), expiresAt });
-    const res = json({ room: code, notes }); res.cookies.set('px_presenter', key, { ...cookieOptions(req), expires: expiresAt }); return res;
+    // The token is returned so the tablet can restore the console after a refresh,
+    // even if a hosting proxy rewrites or drops the session cookie.
+    const res = json({ room: code, notes, token: key, expiresAt: expiresAt.toISOString() });
+    res.cookies.set('px_presenter', key, { ...cookieOptions(req), expires: expiresAt });
+    return res;
   } catch (e) { return fail(e); }
 }

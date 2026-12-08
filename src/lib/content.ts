@@ -34,4 +34,4 @@ export const polls = [
 export const pad = (n: number) => String(n).padStart(2, '0');
 export type Phase = 'INTRO' | 'PRESENTING' | 'PAUSED' | 'POLL_OPEN' | 'POLL_CLOSED' | 'PRESENTATION_ENDED';
 export type PollResult = { id: number; generation: number; counts: number[]; total: number; openedAt: string | null; closedAt: string | null };
-export type RoomState = { code: string; slide: number; phase: Phase; activePoll: number | null; resultsVisible: boolean; fallback: boolean; language: Language; audioEnabled: boolean; audioVolume: number; resumePhase: Phase | null; fullscreenRequest: number; revision: number; polls: PollResult[]; audienceUrl: string | null };
+export type RoomState = { code: string; slide: number; phase: Phase; activePoll: number | null; resultsVisible: boolean; fallback: boolean; language: Language; audioEnabled: boolean; audioVolume: number; resumePhase: Phase | null; publicBaseUrl: string | null; fullscreenRequest: number; revision: number; polls: PollResult[]; audienceUrl: string | null };

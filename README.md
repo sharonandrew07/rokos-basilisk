@@ -11,6 +11,8 @@ A complete 15-scene, five-act, English/Tamil cinematic presentation with six rea
 - `/audience?room=<event code>` — a single persistent audience link for all six polls. `/audience` supports manual entry.
 - `/guide` — complete browser-accessible instructions and a local event preflight checklist.
 
+After deploying, open **Presenter → Connect devices → Public event origin**, paste the permanent HTTPS address and press **Save origin**. This is the setting that makes the audience QR, projector link and audience link use your real deployment domain; it no longer depends on an environment variable or the preview host. Presenter sessions now survive refreshes (cookie plus tablet-local bearer token, 7-day sliding expiry) and, if a token is revoked, the console offers a **Reconnect** dialog that preserves every slide, poll and vote.
+
 ## Hosted deployment (no personal computer needed)
 
 See **[`DEPLOYMENT.md`](./DEPLOYMENT.md)** for the complete Vercel + Postgres, Render Blueprint and Netlify walkthroughs. This repository includes `vercel.json`, `render.yaml`, `netlify.toml`, and `.env.production.example`.

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { events, pollRuns, votes } from '@/db/schema';
-import { ApiError, authorize, body, codeOf, fail, json, snapshot } from '@/lib/server';
+import { ApiError, authorize, body, codeOf, fail, json, normalizePublicOrigin, snapshot } from '@/lib/server';
 import { scenes, type Phase } from '@/lib/content';
 
 const resumable: Phase[] = ['PRESENTING', 'POLL_OPEN', 'POLL_CLOSED'];
@@ -114,6 +114,12 @@ export async function POST(req: NextRequest) {
           if (d.language !== 'en' && d.language !== 'ta') throw new ApiError(400, 'Choose English or Tamil.');
           change.language = d.language;
           break;
+
+        case 'origin': {
+          const raw = typeof d.origin === 'string' ? d.origin.trim() : '';
+          change.publicBaseUrl = raw ? normalizePublicOrigin(raw) : null;
+          break;
+        }
 
         case 'fullscreen':
           change.fullscreenRequest = r.fullscreenRequest + 1;

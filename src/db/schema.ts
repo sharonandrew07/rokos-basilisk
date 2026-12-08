@@ -12,6 +12,7 @@ export const events = pgTable('basilisk_events', {
   audioEnabled: boolean('audio_enabled').notNull().default(true),
   audioVolume: integer('audio_volume').notNull().default(34),
   resumePhase: text('resume_phase'),
+  publicBaseUrl: text('public_base_url'),
   fullscreenRequest: integer('fullscreen_request').notNull().default(0),
   revision: integer('revision').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

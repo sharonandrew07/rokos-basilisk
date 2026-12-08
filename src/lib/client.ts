@@ -2,21 +2,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RoomState } from './content';
 
-export async function api<T>(path: string, data?: Record<string, unknown>): Promise<T> {
+const TOKEN_KEY = 'parallax.presenter.token';
+const ROOM_KEY = 'parallax.presenter.room';
+export function storedPresenterToken(): string | null {
+  try { const v = window.localStorage.getItem(TOKEN_KEY); return v && /^[a-f0-9]{64}$/.test(v) ? v : null; } catch { return null; }
+}
+export function storedPresenterRoom(): string | null {
+  try { const v = window.localStorage.getItem(ROOM_KEY); return v && /^[A-Z2-9]{6}$/.test(v) ? v : null; } catch { return null; }
+}
+export function rememberPresenter(room: string, token: string) {
+  try { window.localStorage.setItem(TOKEN_KEY, token); window.localStorage.setItem(ROOM_KEY, room); } catch { /* Private mode: cookie fallback still works. */ }
+}
+export function forgetPresenter() {
+  try { window.localStorage.removeItem(TOKEN_KEY); window.localStorage.removeItem(ROOM_KEY); } catch { /* Ignore storage failures. */ }
+}
+export class ApiFailure extends Error { constructor(message: string, public status: number) { super(message); } }
+const presenterPaths = ['/api/control', '/api/presenter'];
+export async function api<T>(path: string, data?: Record<string, unknown>, explicitToken?: string | null): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
+  const token = explicitToken === undefined ? storedPresenterToken() : explicitToken;
+  const headers: Record<string, string> = {};
+  if (data) headers['Content-Type'] = 'application/json';
+  if (token && presenterPaths.some(p => path.startsWith(p))) headers.Authorization = `Bearer ${token}`;
   try {
     const response = await fetch(path, {
       method: data ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
-      signal: controller.signal,
-      ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+      signal: controller.signal, headers,
+      ...(data ? { body: JSON.stringify(data) } : {}),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'The request could not be completed.');
-    return result;
+    let result: { error?: string } = {};
+    try { result = await response.json(); } catch { /* Non-JSON proxy error page. */ }
+    if (!response.ok) throw new ApiFailure(result.error || `Request failed (${response.status}).`, response.status);
+    return result as T;
   } catch (e) {
+    if (e instanceof ApiFailure) throw e;
     if (e instanceof TypeError || (e instanceof Error && e.name === 'AbortError')) {
-      throw new Error('Connection interrupted. Reconnect and try again.');
+      throw new ApiFailure('Connection interrupted. Reconnect and try again.', 0);
     }
     throw e;
   } finally { clearTimeout(timer); }
