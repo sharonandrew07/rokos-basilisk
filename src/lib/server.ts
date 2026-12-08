@@ -22,7 +22,17 @@ export async function body(req: NextRequest): Promise<Record<string, unknown>> {
   const raw = await req.text(); if (raw.length > 4096) throw new ApiError(413, 'Request is too large.');
   try { const data = JSON.parse(raw); if (!data || Array.isArray(data) || typeof data !== 'object') throw Error(); return data; } catch { throw new ApiError(400, 'Invalid request.'); }
 }
-export function cookieOptions(req: NextRequest) { return { httpOnly: true, sameSite: 'lax' as const, secure: req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto')?.split(',')[0] === 'https', path: '/' }; }
+function publicHost(req: NextRequest): string {
+  return req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host')?.trim() || req.nextUrl.host;
+}
+function publicProtocol(req: NextRequest, host = publicHost(req)): 'https' | 'http' {
+  const forwarded = req.headers.get('x-forwarded-proto')?.split(',')[0].trim();
+  if (forwarded === 'https' || req.nextUrl.protocol === 'https:') return 'https';
+  // These no-account tunnel edges terminate TLS but forward X-Forwarded-Proto: http.
+  if (/(^|\.)(app\.lhr\.life|lhr\.life|trycloudflare\.com)$/i.test(host)) return 'https';
+  return 'http';
+}
+export function cookieOptions(req: NextRequest) { return { httpOnly: true, sameSite: 'lax' as const, secure: publicProtocol(req) === 'https', path: '/' }; }
 export async function limit(req: NextRequest, scope: string, max: number, ms: number) {
   const ip = req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0] || 'local';
   const key = hash(scope + ':' + ip), expiresAt = new Date(Date.now() + ms);
@@ -42,10 +52,9 @@ export async function authorize(req: NextRequest, room: string) { if (await sess
 const roomOrigins = new Map<string, string>();
 function requestOrigin(req?: NextRequest): string | null {
   if (!req) return null;
-  const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host')?.trim();
+  const host = publicHost(req);
   if (!host) return null;
-  const protocol = req.headers.get('x-forwarded-proto')?.split(',')[0].trim() || (req.nextUrl?.protocol === 'https:' ? 'https' : 'http');
-  return `${protocol}://${host}`;
+  return `${publicProtocol(req, host)}://${host}`;
 }
 export function audienceUrl(room: string, req?: NextRequest) {
   const vercelProduction = process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL
