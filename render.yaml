@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: rokos-basilisk
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: npm ci && npx drizzle-kit push && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: basilisk-postgres
+          property: connectionString
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
+        value: "true"
+      - key: DATABASE_POOL_MAX
+        value: "10"
+
+databases:
+  - name: basilisk-postgres
+    plan: free
+    databaseName: basilisk
