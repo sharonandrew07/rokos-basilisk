@@ -13,6 +13,24 @@ A complete 15-scene, five-act, English/Tamil cinematic presentation with six rea
 
 After deploying, open **Presenter → Connect devices → Public event origin**, paste the permanent HTTPS address and press **Save origin**. This is the setting that makes the audience QR, projector link and audience link use your real deployment domain; it no longer depends on an environment variable or the preview host. Presenter sessions now survive refreshes (cookie plus tablet-local bearer token, 7-day sliding expiry) and, if a token is revoked, the console offers a **Reconnect** dialog that preserves every slide, poll and vote.
 
+## Export to GitHub
+
+The full project history is ready to push. Run:
+
+```bash
+GH_TOKEN=github_pat_xxx ./scripts/github-push.sh
+```
+
+It creates the repository (private by default), pushes `main`, strips the token from the stored remote, and prints the Render one-click Blueprint link. Set `REPO_NAME=...` or `PRIVATE=false` to change defaults. The script refuses to run if `.env` is ever tracked.
+
+Then deploy permanent hosting:
+
+```
+https://render.com/deploy?repo=https://github.com/YOUR-ACCOUNT/rokos-basilisk
+```
+
+`render.yaml` provisions the Node service **and** managed PostgreSQL, runs the non-interactive schema migration `scripts/db-migrate.mjs`, health-checks `/api/health`, and enables auto-deploy on future pushes.
+
 ## Hosted deployment (no personal computer needed)
 
 See **[`DEPLOYMENT.md`](./DEPLOYMENT.md)** for the complete Vercel + Postgres, Render Blueprint and Netlify walkthroughs. This repository includes `vercel.json`, `render.yaml`, `netlify.toml`, and `.env.production.example`.

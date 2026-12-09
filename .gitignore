@@ -9,3 +9,6 @@ next-env.d.ts
 artifacts/
 test-results/
 playwright-report/
+
+# Generated per-deployment event QR (never commit a stale audience link)
+public/live-event-qr.png
