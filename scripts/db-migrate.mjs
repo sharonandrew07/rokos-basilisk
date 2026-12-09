@@ -12,8 +12,24 @@ if (!url) {
   console.error('[db-migrate] DATABASE_URL is not set. Add it as a private server environment variable.');
   process.exit(1);
 }
-const isLocal = /(^|@)(localhost|127\.0\.0\.1|postgres)[:/]/.test(url) || /host=(localhost|127\.0\.0\.1)/.test(url);
-const ssl = isLocal ? false : { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' };
+// Same TLS policy as src/db/index.ts so the migration can never disagree with the app.
+function sslForConnection(connectionString) {
+  if (process.env.DATABASE_SSL === 'false') return false;
+  let host = '';
+  let mode = '';
+  try {
+    const parsed = new URL(connectionString);
+    host = parsed.hostname.toLowerCase();
+    mode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+  } catch { /* non-URL DSN */ }
+  const local = !host || ['localhost', '127.0.0.1', '::1', 'postgres'].includes(host);
+  if (local || mode === 'disable') return false;
+  if (host.endsWith('.internal')) return false; // Render private network
+  const override = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED;
+  const verify = override !== undefined ? override !== 'false' : (mode === 'verify-ca' || mode === 'verify-full');
+  return { rejectUnauthorized: verify };
+}
+const ssl = sslForConnection(url);
 
 const statements = [
   `CREATE TABLE IF NOT EXISTS basilisk_events (
@@ -71,9 +87,18 @@ const statements = [
   `DELETE FROM basilisk_rate_windows WHERE expires_at < now()`,
 ];
 
-const client = new pg.Client({ connectionString: url, ssl });
+const client = new pg.Client({ connectionString: url, ssl, connectionTimeoutMillis: 10000 });
+const attempts = 12;
 try {
-  await client.connect();
+  // A freshly provisioned managed database can take a short while to accept connections.
+  for (let attempt = 1; ; attempt++) {
+    try { await client.connect(); break; }
+    catch (error) {
+      if (attempt >= attempts) throw error;
+      console.log(`[db-migrate] database not ready (attempt ${attempt}/${attempts}), retrying in 5s`);
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+  }
   for (const sql of statements) await client.query(sql);
   const { rows } = await client.query(`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like 'basilisk_%'`);
   console.log(`[db-migrate] schema ready (${rows[0].tables} presentation tables present)`);

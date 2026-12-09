@@ -15,12 +15,8 @@ services:
         fromDatabase:
           name: basilisk-postgres
           property: connectionString
-      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
-        value: "true"
       - key: DATABASE_POOL_MAX
         value: "10"
-      - key: PUBLIC_BASE_URL
-        sync: false
 
 databases:
   - name: basilisk-postgres
