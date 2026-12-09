@@ -66,6 +66,18 @@ Additional auth fixes:
 - POSTs are origin-checked against the request host **and** the canonical `PUBLIC_BASE_URL`/`RENDER_EXTERNAL_URL`, so reverse proxies that rewrite `Host` still work while cross-site submissions stay blocked.
 - Login and event creation are rate-limited in PostgreSQL.
 
+## Database hostname resolution (Render region mismatch)
+
+Render blueprints give the web service the database's **private-network** hostname (for example `dpg-abc123-a`). That name only resolves when the service and the database are in the same region, and a cross-region blueprint produces:
+
+```
+[db-migrate] failed: getaddrinfo ENOTFOUND dpg-abc123-a
+```
+
+`scripts/db-url.mjs` now resolves this automatically. Before the migration and before the server start it probes each candidate endpoint with a real PostgreSQL handshake — the configured private host first, then the public hostnames `dpg-abc123-a.<region>-postgres.render.com` — and uses the first endpoint that actually answers. Render publishes DNS for every region variant, so resolution alone is not enough; only a completed handshake (or an authentication/database-name reply, which still proves the correct server) is accepted. If nothing answers, the configured value is used unchanged so the real error surfaces.
+
+No region pinning is required in `render.yaml`; connectivity is handled at startup.
+
 ## Schema deployment without interactive prompts
 
 `drizzle-kit push` asks for confirmation and therefore stalls or fails in non-interactive CI builds. Production schema setup now uses the idempotent `scripts/db-migrate.mjs`, which creates/updates all five tables with `IF NOT EXISTS` and a single additive `ALTER` per later column, then clears expired sessions:

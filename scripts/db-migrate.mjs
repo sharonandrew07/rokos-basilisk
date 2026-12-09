@@ -6,30 +6,17 @@
  */
 import 'dotenv/config';
 import pg from 'pg';
+import { resolveDatabaseUrl, sslForConnection } from './db-url.mjs';
 
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error('[db-migrate] DATABASE_URL is not set. Add it as a private server environment variable.');
   process.exit(1);
 }
-// Same TLS policy as src/db/index.ts so the migration can never disagree with the app.
-function sslForConnection(connectionString) {
-  if (process.env.DATABASE_SSL === 'false') return false;
-  let host = '';
-  let mode = '';
-  try {
-    const parsed = new URL(connectionString);
-    host = parsed.hostname.toLowerCase();
-    mode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
-  } catch { /* non-URL DSN */ }
-  const local = !host || ['localhost', '127.0.0.1', '::1', 'postgres'].includes(host);
-  if (local || mode === 'disable') return false;
-  if (host.endsWith('.internal')) return false; // Render private network
-  const override = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED;
-  const verify = override !== undefined ? override !== 'false' : (mode === 'verify-ca' || mode === 'verify-full');
-  return { rejectUnauthorized: verify };
-}
-const ssl = sslForConnection(url);
+// Render may hand us a private-network hostname that only resolves in the
+// database's own region; fall back to the public hostname when needed.
+const resolvedUrl = await resolveDatabaseUrl(url);
+const ssl = sslForConnection(resolvedUrl);
 
 const statements = [
   `CREATE TABLE IF NOT EXISTS basilisk_events (
@@ -87,7 +74,7 @@ const statements = [
   `DELETE FROM basilisk_rate_windows WHERE expires_at < now()`,
 ];
 
-const client = new pg.Client({ connectionString: url, ssl, connectionTimeoutMillis: 10000 });
+const client = new pg.Client({ connectionString: resolvedUrl, ssl, connectionTimeoutMillis: 10000 });
 const attempts = 12;
 try {
   // A freshly provisioned managed database can take a short while to accept connections.

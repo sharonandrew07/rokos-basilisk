@@ -3,9 +3,8 @@ services:
     name: rokos-basilisk
     runtime: node
     plan: free
-    region: ohio
     buildCommand: npm ci && npm run build
-    startCommand: node scripts/db-migrate.mjs && npm run start
+    startCommand: node scripts/db-migrate.mjs && node scripts/start.mjs
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
