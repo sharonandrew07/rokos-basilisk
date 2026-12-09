@@ -1,13 +1,25 @@
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
-
 export const dynamic = "force-dynamic";
-
 export async function GET() {
+  const started = Date.now();
   try {
-    await db.execute(sql`select 1`);
-    return Response.json({ ok: true, service: "rokos-basilisk", database: "connected" });
-  } catch {
-    return Response.json({ ok: false }, { status: 500 });
+    const result = await db.execute(sql`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like 'basilisk_%'`);
+    const rows = result.rows as Array<{ tables?: number }>;
+    const tables = Number(rows?.[0]?.tables ?? 0);
+    const canonical = process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null);
+    return Response.json({
+      ok: tables >= 5,
+      service: "rokos-basilisk",
+      database: "connected",
+      schemaTables: tables,
+      schemaReady: tables >= 5,
+      latencyMs: Date.now() - started,
+      canonicalOrigin: canonical || null,
+      runtime: process.env.NODE_ENV,
+    }, { status: tables >= 5 ? 200 : 503 });
+  } catch (error) {
+    console.error('[parallax-health]', error instanceof Error ? error.message : error);
+    return Response.json({ ok: false, database: "unavailable", latencyMs: Date.now() - started }, { status: 503 });
   }
 }

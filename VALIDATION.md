@@ -1,5 +1,51 @@
 # Verification record
 
+## Production-readiness pass (auth root cause, non-interactive schema, hosting manifests)
+
+Fresh sandbox at the start of this pass: no application process on port 3000, no tunnel process, no public URL. That is precisely why previously working links returned an unavailable/"server down" state — the hosting was tied to a disposable runtime.
+
+### Authentication matrix (executed against the production build)
+
+| Case | Expected | Result |
+|---|---|---|
+| `/api/health` | DB + schema ready | `ok:true`, 5 tables, 1 ms |
+| Create event | 200 + 64-char token | pass |
+| Correct passphrase login | 200 + token | pass |
+| Wrong passphrase | 401, event survives | pass — event state intact |
+| Unknown room code | 401 | pass |
+| Corrupted stored hash | clean 401 (not 5xx) | pass — previously the opaque failure |
+| Cross-site Origin POST | 403 | pass |
+| Authorized control (origin + bearer) | 200 | pass |
+| Control without presenter token | 401 | pass |
+| Logout → login → resume | slide 9 preserved | pass |
+| Burst wrong-passphrase logins | 429 | pass |
+| `/`, `/presenter`, `/display?room=…`, `/audience?room=…`, `/guide` | 200 with content | pass |
+
+### Three-device browser test (independent contexts)
+
+Tablet (1280×900, touch) + projector (1600×900) + iPhone-13 profile:
+
+- presenter created event and saved a production HTTPS origin;
+- QR and audience link rendered from that origin, not the current host;
+- projector and phone joined the same event code;
+- presenter start/jump/Open poll propagated; phone displayed poll 1;
+- phone vote confirmed, projector showed `1 responses`;
+- presenter refresh restored the console; projector refresh restored the live poll;
+- deleting the server session forced a controlled reconnect; re-entering the passphrase auto-retried the pending Close-poll action and the phone showed `Closed`;
+- final DB state: 1 vote, `POLL_CLOSED`, QR origin = configured production origin;
+- no browser runtime errors.
+
+### Schema + deployment
+
+- `node scripts/db-migrate.mjs` runs idempotently (re-run reports "No changes"/ready) and deploys all five tables without a TTY.
+- `drizzle.config.ts`, `Dockerfile`, `render.yaml`, `vercel.json`, `netlify.toml` all use the non-interactive path.
+- `next typegen`, `tsc --noEmit`, and `next build` pass; managed runtime health check passes.
+
+### External blocker (unchanged, verified again)
+
+`env` exposes no Vercel/Netlify/Render/Cloudflare/GitHub token, no auth config files exist under `$HOME`, `git remote -v` is empty, and `api.vercel.com` rejects unauthenticated calls (403). No permanent host can be created from this sandbox. Every route, auth, sync, and persistence behaviour is verified locally in production mode; the single missing step is account-authorised hosting.
+
+
 ## Permanent-hosting preparation pass
 
 The existing architecture was retained: Next.js App Router routes, Drizzle/PostgreSQL, authenticated presenter mutations, anonymous session votes, SSE with HTTP snapshot fallback, and the same three interfaces.

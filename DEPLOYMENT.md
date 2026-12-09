@@ -51,6 +51,31 @@ For an event code such as `ABC234` on `https://roko-example.onrender.com`:
 
 The presenter creates the event code inside `/presenter`; it is not a secret admin credential. The presenter passphrase is required to create/resume and control that event. Audience visitors only receive anonymous session cookies for duplicate-vote limits.
 
+## Authentication hardening (root cause of “Server is down”)
+
+“Server is down” was not a passphrase verdict. Two independent faults produced it:
+
+1. **Infrastructure:** the app was only reachable through a temporary tunnel tied to a sandbox. When the sandbox stopped, every URL failed at the network layer. The permanent fix is the hosting migration in this document — no tunnel, no local server.
+2. **A real code defect:** passphrase verification could throw on a malformed/legacy stored hash (`timingSafeEqual` length mismatch), which escaped as an opaque 5xx that clients rendered as a server failure. `checkPassword()` now validates hash shape, returns a controlled `false` on any problem, and logs the detail server-side only. A wrong passphrase, unknown event code, or damaged credential now returns a clean `401` and the event remains intact.
+
+Additional auth fixes:
+
+- Presenter control accepts an **HttpOnly cookie or a bearer token**, so cookie-rewriting proxies cannot break the console.
+- Sessions use a **7-day sliding expiry**, extended on authenticated use. A refresh never destroys the event.
+- On genuine expiry/revocation the console shows **Reconnect**, pre-fills the event code, and retries the interrupted action after successful re-authentication.
+- POSTs are origin-checked against the request host **and** the canonical `PUBLIC_BASE_URL`/`RENDER_EXTERNAL_URL`, so reverse proxies that rewrite `Host` still work while cross-site submissions stay blocked.
+- Login and event creation are rate-limited in PostgreSQL.
+
+## Schema deployment without interactive prompts
+
+`drizzle-kit push` asks for confirmation and therefore stalls or fails in non-interactive CI builds. Production schema setup now uses the idempotent `scripts/db-migrate.mjs`, which creates/updates all five tables with `IF NOT EXISTS` and a single additive `ALTER` per later column, then clears expired sessions:
+
+```
+node scripts/db-migrate.mjs
+```
+
+All manifests and the `Dockerfile` call it. Render runs it as part of `startCommand`; Vercel/Netlify run it in the build. `/api/health` now reports `schemaReady` and the table count, so hosting verification is meaningful rather than a bare ping.
+
 ## Public origin and presenter session recovery (new)
 
 The console now has two production safeguards:

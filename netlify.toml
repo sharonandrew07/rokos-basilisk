@@ -1,5 +1,5 @@
 [build]
-  command = "npm ci && npx drizzle-kit push && npm run build"
+  command = "npm ci && node scripts/db-migrate.mjs && npm run build"
   publish = ".next"
 
 [build.environment]

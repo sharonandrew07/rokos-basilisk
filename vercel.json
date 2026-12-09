@@ -2,6 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "npm ci",
-  "buildCommand": "npx drizzle-kit push && next build",
-  "regions": ["iad1"]
+  "buildCommand": "node scripts/db-migrate.mjs && next build",
+  "regions": [
+    "iad1"
+  ]
 }

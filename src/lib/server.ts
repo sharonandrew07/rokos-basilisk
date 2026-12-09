@@ -11,12 +11,30 @@ export const hash = (v: string) => createHash('sha256').update(v).digest('hex');
 export const token = () => randomBytes(32).toString('hex');
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 export const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
-export function fail(e: unknown) { return json({ error: e instanceof ApiError ? e.message : 'The connection was interrupted. Please try again.' }, e instanceof ApiError ? e.status : 503); }
+export function fail(e: unknown) {
+  if (e instanceof ApiError) return json({ error: e.message }, e.status);
+  const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  console.error('[parallax-api]', detail);
+  return json({ error: 'The server could not complete that request. Please try again. If it continues, check /api/health.' }, 503);
+}
 export function codeOf(value: unknown) { const code = typeof value === 'string' ? value.toUpperCase().trim() : ''; if (!/^[A-Z2-9]{6}$/.test(code)) throw new ApiError(400, 'Enter the six-character event code shown by your presenter.'); return code; }
+function canonicalHosts(): string[] {
+  const hosts: string[] = [];
+  for (const raw of [process.env.PUBLIC_BASE_URL, process.env.RENDER_EXTERNAL_URL]) {
+    if (!raw) continue;
+    try { hosts.push(new URL(raw).host); } catch { /* ignore malformed configuration */ }
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) hosts.push(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  return hosts;
+}
 export async function body(req: NextRequest): Promise<Record<string, unknown>> {
   const origin = req.headers.get('origin');
-  if (origin) { let host = ''; try { host = new URL(origin).host; } catch { throw new ApiError(403, 'This request is not allowed.'); }
-    if (![req.headers.get('host'), req.headers.get('x-forwarded-host')?.split(',')[0].trim(), req.nextUrl.host].includes(host)) throw new ApiError(403, 'This request is not allowed.'); }
+  if (origin) {
+    let host = '';
+    try { host = new URL(origin).host; } catch { throw new ApiError(403, 'This request is not allowed.'); }
+    const allowed = [req.headers.get('host'), req.headers.get('x-forwarded-host')?.split(',')[0].trim(), req.nextUrl.host, ...canonicalHosts()];
+    if (!allowed.includes(host)) throw new ApiError(403, 'This request came from a different site. Open the console from your public presentation address and try again.');
+  }
   if (!req.headers.get('content-type')?.includes('application/json')) throw new ApiError(415, 'A JSON request is required.');
   if (Number(req.headers.get('content-length')) > 4096) throw new ApiError(413, 'Request is too large.');
   const raw = await req.text(); if (raw.length > 4096) throw new ApiError(413, 'Request is too large.');
@@ -43,7 +61,18 @@ export async function limit(req: NextRequest, scope: string, max: number, ms: nu
   if (row.hits > max) throw new ApiError(429, 'Too many attempts. Please wait before trying again.');
 }
 export async function makePassword(value: string) { const salt = randomBytes(16).toString('hex'); return salt + ':' + ((await derive(value, salt, 64)) as Buffer).toString('hex'); }
-export async function checkPassword(value: string, stored: string) { const [salt, key] = stored.split(':'); const candidate = await derive(value, salt, 64) as Buffer; return timingSafeEqual(candidate, Buffer.from(key, 'hex')); }
+export async function checkPassword(value: string, stored: string) {
+  try {
+    const [salt, key] = String(stored || '').split(':');
+    if (!salt || !/^[a-f0-9]{32}$/.test(salt) || !/^[a-f0-9]{128}$/.test(key || '')) return false;
+    const candidate = await derive(value, salt, 64) as Buffer;
+    const expected = Buffer.from(key, 'hex');
+    return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+  } catch (e) {
+    console.error('[parallax-auth] verification failed:', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
 export function presenterToken(req: NextRequest): string | null {
   const bearer = req.headers.get('authorization');
   const fromHeader = bearer?.startsWith('Bearer ') ? bearer.slice(7).trim() : '';
