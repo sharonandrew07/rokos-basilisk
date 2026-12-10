@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { deckReport } from "@/lib/deck-guard";
 import { sql } from "drizzle-orm";
 export const dynamic = "force-dynamic";
 export async function GET() {
@@ -8,8 +9,11 @@ export async function GET() {
     const rows = result.rows as Array<{ tables?: number }>;
     const tables = Number(rows?.[0]?.tables ?? 0);
     const canonical = process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null);
+    const deck = deckReport();
+    const healthy = tables >= 5 && deck.problems.length === 0;
     return Response.json({
-      ok: tables >= 5,
+      ok: healthy,
+      deck,
       service: "rokos-basilisk",
       database: "connected",
       schemaTables: tables,
@@ -17,7 +21,7 @@ export async function GET() {
       latencyMs: Date.now() - started,
       canonicalOrigin: canonical || null,
       runtime: process.env.NODE_ENV,
-    }, { status: tables >= 5 ? 200 : 503 });
+    }, { status: healthy ? 200 : 503 });
   } catch (error) {
     console.error('[parallax-health]', error instanceof Error ? error.message : error);
     return Response.json({ ok: false, database: "unavailable", latencyMs: Date.now() - started }, { status: 503 });

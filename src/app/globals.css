@@ -3,6 +3,7 @@
 @import './console.css';
 @import './enhancements.css';
 @import './deployment.css';
+@import './deck.css';
 @font-face{font-family:'Parallax Tamil';src:url('/fonts/noto-sans-tamil.ttf') format('truetype');font-style:normal;font-weight:100 900;font-display:swap;unicode-range:U+0B80-0BFF,U+200C-200D;}
 html body,[lang='ta'],[lang='ta'] h1,[lang='ta'] h2,[lang='ta'] h3,[lang='ta'] p,.language-btn,.note-tabs button,.note-content p[lang='ta']{font-family:'Parallax Tamil',Manrope,Arial,sans-serif;}
 

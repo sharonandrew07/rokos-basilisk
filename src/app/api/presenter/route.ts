@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { events, presenterSessions, pollRuns } from '@/db/schema';
 import { ApiError, body, checkPassword, codeOf, cookieOptions, fail, hash, json, limit, makePassword, presenterToken, session, sessionLifetimeMs, token } from '@/lib/server';
-import { notes } from '@/lib/notes';
+import { notes } from '@/content/notes';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {

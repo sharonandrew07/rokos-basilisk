@@ -1,0 +1,12 @@
+/* Topic-neutral scene styling driven by deck data (tone / layout hints). */
+.tone-scan .scene-backdrop{filter:saturate(.5)}
+.tone-scan .scene-shade{background:repeating-linear-gradient(transparent 0 3px,#0001 3px 4px),linear-gradient(90deg,#080811eb,#0b0818b3 60%,#0b08182b)}
+.tone-warm .scene-topline{color:#dfd0be}
+.tone-warm .scene-kicker{color:#e9c99c}
+.tone-warm .scene-body>h1{max-width:65%}
+.tone-warm .scene-shade{background:linear-gradient(90deg,#15111ddc,transparent 88%),linear-gradient(0deg,#0b0b10b8,transparent 40%)}
+.tone-warm .scene-line{animation:scene-text-in 2.8s .5s both}
+.layout-compact .scene-body{top:15%;bottom:13%}
+.layout-compact .scene-kicker{margin-bottom:.8cqw}
+.layout-compact .scene-body>h1{font-size:4.8cqw}
+.layout-compact .scene-line{margin-top:1cqw;max-width:80%}

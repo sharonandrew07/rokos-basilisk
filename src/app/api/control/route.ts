@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
         }
 
         case 'navigate': {
-          if (typeof d.slide !== 'number' || !Number.isInteger(d.slide) || d.slide < 1 || d.slide > 15) throw new ApiError(400, 'Choose a scene from 1 to 15.');
+          if (typeof d.slide !== 'number' || !Number.isInteger(d.slide) || d.slide < 1 || d.slide > scenes.length) throw new ApiError(400, `Choose a scene from 1 to ${scenes.length}.`);
           await close();
           change.slide = d.slide; change.phase = 'PRESENTING'; change.activePoll = null; change.resumePhase = null;
           break;
