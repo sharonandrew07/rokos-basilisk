@@ -18,8 +18,10 @@ if (!url) {
 const resolvedUrl = await resolveDatabaseUrl(url);
 const ssl = sslForConnection(resolvedUrl);
 
+const prefix = process.env.DB_TABLE_PREFIX || 'basilisk_';
+const t = name => `${prefix}${name}`;
 const statements = [
-  `CREATE TABLE IF NOT EXISTS basilisk_events (
+  `CREATE TABLE IF NOT EXISTS ${t('events')} (
      code text PRIMARY KEY,
      password_hash text NOT NULL,
      slide integer NOT NULL DEFAULT 1,
@@ -36,42 +38,42 @@ const statements = [
      revision integer NOT NULL DEFAULT 0,
      created_at timestamptz NOT NULL DEFAULT now()
    )`,
-  `ALTER TABLE basilisk_events ADD COLUMN IF NOT EXISTS audio_enabled boolean NOT NULL DEFAULT true`,
-  `ALTER TABLE basilisk_events ADD COLUMN IF NOT EXISTS audio_volume integer NOT NULL DEFAULT 34`,
-  `ALTER TABLE basilisk_events ADD COLUMN IF NOT EXISTS resume_phase text`,
-  `ALTER TABLE basilisk_events ADD COLUMN IF NOT EXISTS public_base_url text`,
-  `ALTER TABLE basilisk_events ADD COLUMN IF NOT EXISTS fullscreen_request integer NOT NULL DEFAULT 0`,
-  `ALTER TABLE basilisk_events ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0`,
-  `CREATE TABLE IF NOT EXISTS basilisk_sessions (
+  `ALTER TABLE ${t('events')} ADD COLUMN IF NOT EXISTS audio_enabled boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE ${t('events')} ADD COLUMN IF NOT EXISTS audio_volume integer NOT NULL DEFAULT 34`,
+  `ALTER TABLE ${t('events')} ADD COLUMN IF NOT EXISTS resume_phase text`,
+  `ALTER TABLE ${t('events')} ADD COLUMN IF NOT EXISTS public_base_url text`,
+  `ALTER TABLE ${t('events')} ADD COLUMN IF NOT EXISTS fullscreen_request integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE ${t('events')} ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS ${t('sessions')} (
      token_hash text PRIMARY KEY,
-     room text NOT NULL REFERENCES basilisk_events(code) ON DELETE CASCADE,
+     room text NOT NULL REFERENCES ${t('events')}(code) ON DELETE CASCADE,
      expires_at timestamptz NOT NULL
    )`,
-  `CREATE INDEX IF NOT EXISTS basilisk_sessions_room_idx ON basilisk_sessions (room)`,
-  `CREATE TABLE IF NOT EXISTS basilisk_polls (
-     room text NOT NULL REFERENCES basilisk_events(code) ON DELETE CASCADE,
+  `CREATE INDEX IF NOT EXISTS ${t('sessions_room_idx')} ON ${t('sessions')} (room)`,
+  `CREATE TABLE IF NOT EXISTS ${t('polls')} (
+     room text NOT NULL REFERENCES ${t('events')}(code) ON DELETE CASCADE,
      poll integer NOT NULL,
      generation integer NOT NULL DEFAULT 0,
      opened_at timestamptz,
      closed_at timestamptz,
      PRIMARY KEY (room, poll)
    )`,
-  `CREATE TABLE IF NOT EXISTS basilisk_votes (
-     room text NOT NULL REFERENCES basilisk_events(code) ON DELETE CASCADE,
+  `CREATE TABLE IF NOT EXISTS ${t('votes')} (
+     room text NOT NULL REFERENCES ${t('events')}(code) ON DELETE CASCADE,
      poll integer NOT NULL,
      voter_hash text NOT NULL,
      choice integer NOT NULL,
      created_at timestamptz NOT NULL DEFAULT now(),
      PRIMARY KEY (room, poll, voter_hash)
    )`,
-  `CREATE INDEX IF NOT EXISTS basilisk_vote_totals ON basilisk_votes (room, poll, choice)`,
-  `CREATE TABLE IF NOT EXISTS basilisk_rate_windows (
+  `CREATE INDEX IF NOT EXISTS ${t('vote_totals')} ON ${t('votes')} (room, poll, choice)`,
+  `CREATE TABLE IF NOT EXISTS ${t('rate_windows')} (
      key text PRIMARY KEY,
      hits integer NOT NULL DEFAULT 1,
      expires_at timestamptz NOT NULL
    )`,
-  `DELETE FROM basilisk_sessions WHERE expires_at < now()`,
-  `DELETE FROM basilisk_rate_windows WHERE expires_at < now()`,
+  `DELETE FROM ${t('sessions')} WHERE expires_at < now()`,
+  `DELETE FROM ${t('rate_windows')} WHERE expires_at < now()`,
 ];
 
 const client = new pg.Client({ connectionString: resolvedUrl, ssl, connectionTimeoutMillis: 10000 });
@@ -87,7 +89,7 @@ try {
     }
   }
   for (const sql of statements) await client.query(sql);
-  const { rows } = await client.query(`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like 'basilisk_%'`);
+  const { rows } = await client.query(`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like '${prefix}%'`);
   console.log(`[db-migrate] schema ready (${rows[0].tables} presentation tables present)`);
 } catch (error) {
   console.error('[db-migrate] failed:', error instanceof Error ? error.message : error);

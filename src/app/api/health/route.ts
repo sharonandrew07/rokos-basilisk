@@ -7,7 +7,8 @@ export async function GET() {
   const started = Date.now();
   try {
     requireDatabase();
-    const result = await db.execute(sql`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like 'basilisk_%'`);
+    const tablePrefix = process.env.DB_TABLE_PREFIX || 'basilisk_';
+    const result = await db.execute(sql`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like ${tablePrefix + '%'}`);
     const rows = result.rows as Array<{ tables?: number }>;
     const tables = Number(rows?.[0]?.tables ?? 0);
     const canonical = process.env.PUBLIC_BASE_URL || process.env.RENDER_EXTERNAL_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null);
