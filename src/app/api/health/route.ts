@@ -1,10 +1,12 @@
 import { db } from "@/db";
+import { requireDatabase } from "@/lib/server";
 import { deckReport } from "@/lib/deck-guard";
 import { sql } from "drizzle-orm";
 export const dynamic = "force-dynamic";
 export async function GET() {
   const started = Date.now();
   try {
+    requireDatabase();
     const result = await db.execute(sql`select count(*)::int as tables from information_schema.tables where table_schema='public' and table_name like 'basilisk_%'`);
     const rows = result.rows as Array<{ tables?: number }>;
     const tables = Number(rows?.[0]?.tables ?? 0);
