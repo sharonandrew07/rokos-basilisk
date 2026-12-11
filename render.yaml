@@ -1,10 +1,6 @@
-# Uses an EXTERNAL PostgreSQL database. Render allows only one free database
-# per account, so this blueprint does not create one. Provide DATABASE_URL
-# (Neon, Supabase, or your existing Render Postgres + DB_TABLE_PREFIX) when
-# Render asks for it.
 services:
   - type: web
-    name: ai-learning
+    name: rokos-basilisk
     runtime: node
     plan: free
     buildCommand: npm ci && npm run build
@@ -15,6 +11,13 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: basilisk-postgres
+          property: connectionString
       - key: DATABASE_POOL_MAX
         value: "10"
+
+databases:
+  - name: basilisk-postgres
+    plan: free
+    databaseName: basilisk

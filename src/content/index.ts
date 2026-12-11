@@ -1,12 +1,18 @@
 /**
- * Deck registry — this repository presents exactly one topic.
- * Edit src/content/decks/ai-learning.ts (and its notes) to change the workshop.
+ * Deck registry — the single switch that decides which presentation is live.
+ *
+ * Default: roko. To publish a different deck, either
+ *   1. set NEXT_PUBLIC_DECK=<deck id> in the hosting environment and redeploy, or
+ *   2. change the fallback id below.
  */
 import type { Deck } from '../lib/deck';
-import { aiLearningDeck } from './decks/ai-learning';
+import { rokoDeck } from './decks/roko';
+import { sampleDeck } from './decks/sample';
 
-export const deckId = 'ai-learning';
-export const deck: Deck = aiLearningDeck;
+const decks: Record<string, Deck> = { roko: rokoDeck, sample: sampleDeck };
+
+export const deckId = process.env.NEXT_PUBLIC_DECK || 'roko';
+export const deck: Deck = decks[deckId] ?? rokoDeck;
 
 export const { acts, scenes, polls } = deck;
 

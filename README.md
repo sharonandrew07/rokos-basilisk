@@ -1,6 +1,6 @@
-# PARALLAX · AI From Zero
+# PARALLAX · Roko’s Basilisk
 
-An interactive AI-learning workshop: 16 scenes, five acts, six live anonymous audience polls, English and Tamil. Built on the Parallax presentation engine — presenter console, projector display and audience voting, all synchronised through one PostgreSQL backend. Designed for a tablet presenter, a separate projection computer, and smartphone browsers.
+A complete 15-scene, five-act, English/Tamil cinematic presentation with six real anonymous audience polls. Designed for a tablet presenter, a separate projection computer, and smartphone browsers. No Firebase account or client credentials are required.
 
 ## Event-day links
 
