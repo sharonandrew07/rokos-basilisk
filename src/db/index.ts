@@ -1,10 +1,15 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
+// DATABASE_URL is a runtime secret. Hosting providers run `next build` before
+// runtime environment variables exist, so this module must never throw at
+// import time — the check happens when a request actually needs the database.
 const databaseUrl = process.env.DATABASE_URL;
 
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required");
+export function assertDatabaseConfigured(): void {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL is not set. Add it in the hosting environment (Render → Environment).");
+  }
 }
 
 /**
@@ -44,9 +49,9 @@ const globalForDb = globalThis as typeof globalThis & {
 export const pool =
   globalForDb.__parallaxPostgresqlPool ??
   new Pool({
-    connectionString: databaseUrl,
+    connectionString: databaseUrl ?? "",
     max: Number(process.env.DATABASE_POOL_MAX || 10),
-    ssl: sslForConnection(databaseUrl),
+    ssl: databaseUrl ? sslForConnection(databaseUrl) : undefined,
   });
 
 if (process.env.NODE_ENV !== "production") {

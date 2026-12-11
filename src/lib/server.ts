@@ -10,6 +10,11 @@ const derive = promisify(scrypt);
 export const hash = (v: string) => createHash('sha256').update(v).digest('hex');
 export const token = () => randomBytes(32).toString('hex');
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
+export function requireDatabase() {
+  if (!process.env.DATABASE_URL) {
+    throw new ApiError(503, 'This server has no database configured. Set DATABASE_URL in the hosting environment and redeploy.');
+  }
+}
 export const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 export function fail(e: unknown) {
   if (e instanceof ApiError) return json({ error: e.message }, e.status);
@@ -146,6 +151,7 @@ export function audienceUrl(room: string, req?: NextRequest, stored?: string | n
   return null;
 }
 export async function snapshot(code: string, req?: NextRequest): Promise<RoomState> {
+  requireDatabase();
   return db.transaction(async tx => {
     const [r] = await tx.select({ code: events.code, slide: events.slide, phase: events.phase, activePoll: events.activePoll, resultsVisible: events.resultsVisible, fallback: events.fallback, language: events.language, audioEnabled: events.audioEnabled, audioVolume: events.audioVolume, resumePhase: events.resumePhase, publicBaseUrl: events.publicBaseUrl, fullscreenRequest: events.fullscreenRequest, revision: events.revision }).from(events).where(eq(events.code, code));
     if (!r) throw new ApiError(404, 'Event not found. Check the code with your presenter.');

@@ -3,10 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { events, pollRuns, votes } from '@/db/schema';
 import { polls } from '@/lib/content';
-import { ApiError, body, codeOf, cookieOptions, fail, hash, json, token } from '@/lib/server';
+import { requireDatabase, ApiError, body, codeOf, cookieOptions, fail, hash, json, token } from '@/lib/server';
 export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   try {
+    requireDatabase();
     const room = codeOf(req.nextUrl.searchParams.get('room'));
     const [event] = await db.select({ code: events.code }).from(events).where(eq(events.code, room)); if (!event) throw new ApiError(404, 'Event not found. Check your event code.');
     const previous = req.cookies.get('px_audience')?.value;
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
 }
 export async function POST(req: NextRequest) {
   try {
-    const d = await body(req), room = codeOf(d.room), poll = d.poll, choice = d.choice;
+    requireDatabase(); const d = await body(req), room = codeOf(d.room), poll = d.poll, choice = d.choice;
     if (typeof poll !== 'number' || !Number.isInteger(poll) || poll < 1 || poll > 6 || typeof choice !== 'number' || !Number.isInteger(choice) || choice < 0 || choice >= polls[poll - 1].options.length) throw new ApiError(400, 'Select one of the available answers.');
     const key = req.cookies.get('px_audience')?.value; if (!key || !/^[a-f0-9]{64}$/.test(key)) throw new ApiError(401, 'Allow session cookies, then rejoin the event to vote.');
     await db.transaction(async tx => {

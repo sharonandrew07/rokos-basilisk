@@ -3,17 +3,17 @@ import { randomInt } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { events, presenterSessions, pollRuns } from '@/db/schema';
-import { ApiError, body, checkPassword, codeOf, cookieOptions, fail, hash, json, limit, makePassword, presenterToken, session, sessionLifetimeMs, token } from '@/lib/server';
+import { requireDatabase, ApiError, body, checkPassword, codeOf, cookieOptions, fail, hash, json, limit, makePassword, presenterToken, session, sessionLifetimeMs, token } from '@/lib/server';
 import { notes } from '@/content/notes';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  try { const room = await session(req); return json(room ? { room, notes, authenticated: true } : { room: null, authenticated: false }); } catch (e) { return fail(e); }
+  try { requireDatabase(); const room = await session(req); return json(room ? { room, notes, authenticated: true } : { room: null, authenticated: false }); } catch (e) { return fail(e); }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const data = await body(req);
+    requireDatabase(); const data = await body(req);
     if (data.action === 'logout') {
       const t = presenterToken(req);
       if (t) await db.delete(presenterSessions).where(eq(presenterSessions.tokenHash, hash(t)));

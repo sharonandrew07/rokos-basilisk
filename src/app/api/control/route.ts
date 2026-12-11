@@ -2,14 +2,14 @@ import { NextRequest } from 'next/server';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { events, pollRuns, votes } from '@/db/schema';
-import { ApiError, authorize, body, codeOf, fail, json, normalizePublicOrigin, snapshot } from '@/lib/server';
+import { requireDatabase, ApiError, authorize, body, codeOf, fail, json, normalizePublicOrigin, snapshot } from '@/lib/server';
 import { scenes, type Phase } from '@/lib/content';
 
 const resumable: Phase[] = ['PRESENTING', 'POLL_OPEN', 'POLL_CLOSED'];
 
 export async function POST(req: NextRequest) {
   try {
-    const d = await body(req), code = codeOf(d.room);
+    requireDatabase(); const d = await body(req), code = codeOf(d.room);
     await authorize(req, code);
 
     await db.transaction(async tx => {
